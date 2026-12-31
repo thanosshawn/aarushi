@@ -286,8 +286,8 @@ function applyCoupling(dt){
 let breathPhase=0;
 function applyBreathing(dt){
   breathPhase+=dt*2.2;
-  // Ultra-subtle idle motion - nearly invisible
-  const a1=0.002, a2=0.0008;
+  // Subtle idle bounce — alive but not distracting
+  const a1=0.6, a2=0.18;
   const y=-a1*Math.sin(breathPhase)-a2*Math.sin(breathPhase*2.3+0.8);
   const x=a1*0.15*Math.sin(breathPhase*0.6);
   // Slight phase offset between left/right for organic feel
