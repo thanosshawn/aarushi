@@ -286,17 +286,21 @@ function applyCoupling(dt){
 let breathPhase=0, idleBounceOn=true;
 function applyBreathing(dt){
   if(!idleBounceOn)return;
-  breathPhase+=dt*2.0;
-  // Prominent idle bounce — clearly visible, two harmonics for natural feel
-  const a1=1.8, a2=0.55;
-  const y=-a1*Math.sin(breathPhase)-a2*Math.sin(breathPhase*2.3+0.8);
-  const x=a1*0.18*Math.sin(breathPhase*0.55);
-  // Slight phase offset between left/right for organic feel
-  for(let i=0;i<points.length;i++){
-    const phase=i<2?0:0.12;
-    points[i].fx+=x*Math.cos(phase);
-    points[i].fy+=y*Math.cos(phase);
-  }
+  // Realistic breathing: ~14 breaths/min → 0.233 Hz → slow gentle rise & fall
+  // No bounce, no oscillation — just smooth inhale/exhale
+  breathPhase+=dt*0.233*2*Math.PI; // 0.233 Hz
+  // Chest rises on inhale (negative Y in UV = up), falls on exhale
+  // ~1% of image at peak — visible but subtle like real breathing
+  const inhale = Math.sin(breathPhase); // +1 = full inhale, -1 = full exhale
+  // Lower chest moves more than upper (diaphragmatic breathing)
+  const riseUpper = -0.25 * inhale;
+  const riseLower = -0.35 * inhale;
+  const expand = 0.10 * inhale;
+  // Both sides sync — left/right move together
+  points[0].fx += -expand; points[0].fy += riseUpper; // LU
+  points[1].fx += -expand; points[1].fy += riseLower; // LL (more movement)
+  points[2].fx +=  expand; points[2].fy += riseUpper; // RU
+  points[3].fx +=  expand; points[3].fy += riseLower; // RL (more movement)
 }
 
 function warpMesh(){
