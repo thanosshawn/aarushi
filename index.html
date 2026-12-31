@@ -179,12 +179,10 @@ input[type=file]{display:none}
   <div id="actions">
     <button class="action-btn" id="btn-theme" title="Warm tones">🌸</button>
     <button class="action-btn" id="btn-place" title="Set spots">◎</button>
-    <button class="action-btn" id="btn-file" title="Your photo">📷</button>
   </div>
 </div>
 
 <div id="loading"><div class="spinner"></div>loading</div>
-<input type="file" id="file-input" accept="image/*">
 
 <script>
 // ═══════════════════════════════════════════════════════
@@ -247,9 +245,6 @@ img.onload=()=>{try{onImageLoad(img);}catch(e){$('loading').textContent='oops';}
 img.onerror=()=>{$('loading').textContent='tap camera to load photo';};img.src=src;}
 if(B64&&B64.length>200)loadImage('data:image/png;base64,'+B64); else loadImage('photo.png');
 
-$('file-input').onchange=e=>{const f=e.target.files[0];if(f){const r=new FileReader();r.onload=ev=>loadImage(ev.target.result);r.readAsDataURL(f);}};
-$('btn-file').onclick=()=>$('file-input').click();
-
 // ═══════════════════════════════════════════════════════
 // PHYSICS: Multi-point viscoelastic tissue
 // ═══════════════════════════════════════════════════════
@@ -289,7 +284,19 @@ function applyCoupling(dt){
   breast(points[0],points[2]);breast(points[1],points[3]);
 }
 let breathPhase=0;
-function applyBreathing(dt){breathPhase+=dt*1.8;const a=0.0015;const y=-a*Math.sin(breathPhase);const x=a*0.3*Math.sin(breathPhase*0.7);for(const p of points){p.fx+=x;p.fy+=y;}}
+function applyBreathing(dt){
+  breathPhase+=dt*2.2;
+  // Ultra-subtle idle motion - nearly invisible
+  const a1=0.002, a2=0.0008;
+  const y=-a1*Math.sin(breathPhase)-a2*Math.sin(breathPhase*2.3+0.8);
+  const x=a1*0.15*Math.sin(breathPhase*0.6);
+  // Slight phase offset between left/right for organic feel
+  for(let i=0;i<points.length;i++){
+    const phase=i<2?0:0.12;
+    points[i].fx+=x*Math.cos(phase);
+    points[i].fy+=y*Math.cos(phase);
+  }
+}
 
 function warpMesh(){
   let td=0;for(const p of points)td+=Math.abs(p.dX)+Math.abs(p.dY);
