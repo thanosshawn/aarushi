@@ -288,7 +288,7 @@ setTimeout(()=>$('wordmark').classList.add('hidden'),3500);}
 function loadImage(src){const img=new Image();
 img.onload=()=>{try{onImageLoad(img);}catch(e){$('loading').textContent='oops';}};
 img.onerror=()=>{$('loading').textContent='tap camera to load photo';};img.src=src;}
-if(B64&&B64.length>200)loadImage('data:image/png;base64,'+B64); else loadImage('photo.png');
+if(B2&&B2.length>200)loadImage('data:image/png;base64,'+B2); else loadImage('photo.png');
 
 // ═══════════════════════════════════════════════════════
 // PHYSICS: Multi-point viscoelastic tissue
@@ -347,7 +347,7 @@ function switchPhoto(dir){
     breasts.right.cx=p.breasts.right.cx;breasts.right.cy=p.breasts.right.cy;
   }
   initPoints();
-  const srcs=[B64,B2,B_gym,B_yellow_seat,B_red_dress,B_yellow_back,B_teal_rear,B_teal_mirror,B_teal_smile,B_green_saree];
+  const srcs=[B2,B64,B_gym,B_yellow_seat,B_red_dress,B_yellow_back,B_teal_rear,B_teal_mirror,B_teal_smile,B_green_saree];
   const src=srcs[currentImg];
   const img=new Image();
   img.onload=()=>{gl.bindTexture(gl.TEXTURE_2D,tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);};
