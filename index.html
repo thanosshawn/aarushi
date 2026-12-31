@@ -177,8 +177,8 @@ input[type=file]{display:none}
     <span id="intensity-pct">55</span>
   </div>
   <div id="actions">
-    <button class="action-btn" id="btn-theme" title="Warm tones">🌸</button>
-    <button class="action-btn" id="btn-place" title="Set spots">◎</button>
+    <button class="action-btn" id="btn-theme" title="Color theme">🌸</button>
+    <button class="action-btn active" id="btn-bounce" title="Bounce on/off">↕</button>
   </div>
 </div>
 
@@ -283,13 +283,14 @@ function applyCoupling(dt){
   couple(points[0],points[1]);couple(points[2],points[3]);
   breast(points[0],points[2]);breast(points[1],points[3]);
 }
-let breathPhase=0;
+let breathPhase=0, idleBounceOn=true;
 function applyBreathing(dt){
-  breathPhase+=dt*2.2;
-  // Subtle idle bounce — alive but not distracting
-  const a1=0.6, a2=0.18;
+  if(!idleBounceOn)return;
+  breathPhase+=dt*2.0;
+  // Prominent idle bounce — clearly visible, two harmonics for natural feel
+  const a1=1.8, a2=0.55;
   const y=-a1*Math.sin(breathPhase)-a2*Math.sin(breathPhase*2.3+0.8);
-  const x=a1*0.15*Math.sin(breathPhase*0.6);
+  const x=a1*0.18*Math.sin(breathPhase*0.55);
   // Slight phase offset between left/right for organic feel
   for(let i=0;i<points.length;i++){
     const phase=i<2?0:0.12;
@@ -343,7 +344,7 @@ function doTap(x,y){
   if(placing){
     if(placeStep===0){tmpL={x,y};placeStep=1;$('place-toast').textContent='one more spot...';$('place-toast').classList.add('visible');}
     else{tmpR={x,y};breasts.left.cx=tmpL.x;breasts.left.cy=tmpL.y;breasts.right.cx=tmpR.x;breasts.right.cy=tmpR.y;
-      initPoints();placing=false;placeStep=0;$('place-toast').classList.remove('visible');$('btn-place').classList.remove('active');}
+      initPoints();placing=false;placeStep=0;$('place-toast').classList.remove('visible');}
     return;
   }
   applyTapForce(x,y,intensity,currentJiggleType);
@@ -354,15 +355,14 @@ function doTap(x,y){
 
 canvas.addEventListener('pointerdown',e=>{e.preventDefault();canvas.setPointerCapture(e.pointerId);
   pdX=e.clientX;pdY=e.clientY;pMoved=false;
-  lpTimer=setTimeout(()=>{lpTimer=null;if(!placing){placing=true;placeStep=0;$('place-toast').textContent='tap first spot';$('place-toast').classList.add('visible');$('btn-place').classList.add('active');}},600);
+  lpTimer=setTimeout(()=>{lpTimer=null;if(!placing){placing=true;placeStep=0;$('place-toast').textContent='tap first spot';$('place-toast').classList.add('visible');}},600);
 },{passive:false});
 canvas.addEventListener('pointermove',e=>{if(pdX===0&&pdY===0)return;if(Math.hypot(e.clientX-pdX,e.clientY-pdY)>15)pMoved=true;if(pMoved&&lpTimer){clearTimeout(lpTimer);lpTimer=null;}});
 canvas.addEventListener('pointerup',e=>{e.preventDefault();if(lpTimer){clearTimeout(lpTimer);lpTimer=null;}if(pMoved)return;const{x,y}=getUV(e);doTap(x,y);});
 
 // ── Buttons ──
-$('btn-place').onclick=()=>{placing=!placing;$('btn-place').classList.toggle('active',placing);
-  if(placing){placeStep=0;$('place-toast').textContent='tap first spot';$('place-toast').classList.add('visible');}
-  else{$('place-toast').classList.remove('visible');}};
+$('btn-bounce').onclick=()=>{idleBounceOn=!idleBounceOn;$('btn-bounce').classList.toggle('active',idleBounceOn);
+  if(!idleBounceOn){for(const p of points){p.fx=0;p.fy=0;}}};
 
 const themes=['🌸','🩵','🍷'];let themeIdx=0;
 $('btn-theme').onclick=()=>{themeIdx=(themeIdx+1)%3;currentTheme=themeIdx;$('btn-theme').textContent=themes[themeIdx];};
