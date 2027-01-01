@@ -89,7 +89,7 @@ canvas{position:absolute;top:0;left:0;width:100%;height:100%;touch-action:none}
 
 <!-- Top bar -->
 <div id="top-bar">
-  <div id="wordmark">aarushi<span class="dot">.</span></div>
+  <div id="wordmark">aarushi<span class="dot">.</span> <span style="font-size:10px;font-weight:400;color:#FF6B6B;letter-spacing:1px;margin-left:4px">CREATIVE</span></div>
   <a id="x-follow" href="https://x.com/aarushi__nri" target="_blank" rel="noopener">
     <svg viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
     Follow
@@ -119,11 +119,11 @@ canvas{position:absolute;top:0;left:0;width:100%;height:100%;touch-action:none}
   <div id="control-card">
     <!-- Jiggle chips -->
     <div id="jiggle-row">
-      <button class="j-chip active" data-mode="breast" title="Breast">🔴</button>
+      <button class="j-chip active" data-mode="bounce" title="Jiggle">🔴</button>
       <button class="j-chip" data-mode="wave" title="Wave">🌊</button>
-      <button class="j-chip" data-mode="lightning" title="Lightning">⚡</button>
-      <button class="j-chip" data-mode="drop" title="Drop">💧</button>
-      <button class="j-chip" data-mode="cross" title="Cross">✖</button>
+      <button class="j-chip" data-mode="squeeze" title="Squeeze">🤏</button>
+      <button class="j-chip" data-mode="vibrate" title="Vibrate">💧</button>
+      <button class="j-chip" data-mode="shake" title="Shake">⚡</button>
     </div>
     <!-- Slider -->
     <div id="slider-row">
@@ -216,50 +216,241 @@ img.onerror=()=>{$('loading').textContent='tap camera to load photo';};img.src=s
 if(B2&&B2.length>200)loadImage('data:image/png;base64,'+B2); else loadImage('photo.png');
 
 // ═══════════════════════════════════════════════════════
-// PHYSICS: Multi-point viscoelastic tissue
+// PHYSICS: Realistic soft-body tissue simulation v2
 // ═══════════════════════════════════════════════════════
-const P={k1:52,c1:7.5,k2:16,c2:2.8,crossK:2.5,breastK:0.2,gravity:0.0002,vRatio:0.85,dt:1/120};
-const W={strength:0.70,falloffSq:2*0.08*0.08};
-const breasts={left:{cx:0.36,cy:0.46},right:{cx:0.58,cy:0.46}};
-const V_OFF=0.075;
-const PHOTOS=[
-  {type:'front',breasts:{left:{cx:0.35,cy:0.56},right:{cx:0.65,cy:0.56}},label:'Orange Sweater'},
-  {type:'front',breasts:{left:{cx:0.36,cy:0.46},right:{cx:0.58,cy:0.46}},label:'Salwar'},
-  {type:'front',breasts:{left:{cx:0.42,cy:0.50},right:{cx:0.58,cy:0.50}},label:'Gym'},
-  {type:'front',breasts:{left:{cx:0.38,cy:0.48},right:{cx:0.55,cy:0.48}},label:'Yellow Top'},
-  {type:'front',breasts:{left:{cx:0.42,cy:0.42},right:{cx:0.58,cy:0.42}},label:'Red Dress'},
-  {type:'front',breasts:{left:{cx:0.38,cy:0.48},right:{cx:0.55,cy:0.48}},label:'Yellow Seated'},
-  {type:'rear',ass:{left:{cx:0.30,cy:0.65},right:{cx:0.55,cy:0.65}},label:'Teal Rear'},
-  {type:'front',breasts:{left:{cx:0.40,cy:0.45},right:{cx:0.58,cy:0.45}},label:'Teal Mirror'},
-  {type:'front',breasts:{left:{cx:0.35,cy:0.48},right:{cx:0.55,cy:0.48}},label:'Teal Smile'},
-  {type:'front',breasts:{left:{cx:0.35,cy:0.42},right:{cx:0.55,cy:0.42}},label:'Green Saree'}
-];
-let currentImg=0;
+// Biomechanics: volume-preserving soft body, multi-frequency
+// damped oscillation, squeeze/cleavage, gravity sag
+// ═══════════════════════════════════════════════════════
 
-class TissuePoint{
-  constructor(rx,ry,side){this.restX=rx;this.restY=ry;this.side=side;
-    this.p1x=0;this.p1y=0;this.v1x=0;this.v1y=0;
-    this.p2x=0;this.p2y=0;this.v2x=0;this.v2y=0;this.fx=0;this.fy=0;}
-  get dX(){return this.p1x+this.p2x}get dY(){return this.p1y+this.p2y}
-  applyImpulse(fx,fy){this.v1x+=fx*0.70;this.v1y+=fy*0.70;this.v2x+=fx*0.30;this.v2y+=fy*0.30;}
+const P={
+  dt:1/60,
+  gravity:0.00015,
+  damping:0.90,
+  springK:0.18,
+  crossK:0.035,
+  pressureK:0.30,
+  breatheAmp:0.001,
+  breatheSpeed:0.75,
+  squeezeForce:0.004,
+  squeezeVolume:0.40,
+  squeezeDecay:0.93,
+};
+
+// Breasts state
+let breasts={
+  left:{cx:0.38,cy:0.46},
+  right:{cx:0.58,cy:0.46}
+};
+
+// ── Soft Body per breast ──
+class BreastSB{
+  constructor(cx,cy,side){
+    this.side=side;
+    this.cx=cx; this.cy=cy;
+    this.radius=0.10;
+    // 5 mass points: 0=center, 1=top, 2=bottom, 3=inner, 4=outer
+    const r=this.radius;
+    this.pts=[];
+    this.pts.push({x:cx,y:cy,vx:0,vy:0,m:1.0});  // center
+    this.pts.push({x:cx,y:cy-r,vx:0,vy:0,m:0.6});  // top
+    this.pts.push({x:cx,y:cy+r,vx:0,vy:0,m:0.7});  // bottom
+    if(side==='left'){
+      this.pts.push({x:cx+r*0.5,y:cy,vx:0,vy:0,m:0.5}); // inner
+      this.pts.push({x:cx-r,y:cy,vx:0,vy:0,m:0.6});     // outer
+    }else{
+      this.pts.push({x:cx-r*0.5,y:cy,vx:0,vy:0,m:0.5}); // inner
+      this.pts.push({x:cx+r,y:cy,vx:0,vy:0,m:0.6});     // outer
+    }
+    this.restVol=Math.PI*r*r*0.8;
+    this.squeeze=0;
+  }
+  
+  getVol(){
+    const c=this.pts[0],t=this.pts[1],b=this.pts[2],i=this.pts[3],o=this.pts[4];
+    const w=Math.abs(o.x-i.x), h=Math.abs(b.y-t.y);
+    return Math.PI*w*h/4;
+  }
+  
+  applyF(idx,fx,fy){
+    const p=this.pts[idx];
+    p.vx+=fx/p.m; p.vy+=fy/p.m;
+  }
+  
   update(dt){
-    const k1x=P.k1,k1y=P.k1*P.vRatio,k2x=P.k2,k2y=P.k2*P.vRatio;
-    let f1x=-k1x*this.p1x-P.c1*this.v1x;let f1y=-k1y*this.p1y-P.c1*this.v1y+P.gravity;
-    f1x+=this.fx;f1y+=this.fy;this.v1x+=f1x*dt;this.v1y+=f1y*dt;this.p1x+=this.v1x*dt;this.p1y+=this.v1y*dt;
-    let f2x=-k2x*this.p2x-P.c2*this.v2x;let f2y=-k2y*this.p2y-P.c2*this.v2y+P.gravity*0.3;
-    f2x+=this.fx*0.4;f2y+=this.fy*0.4;this.v2x+=f2x*dt;this.v2y+=f2y*dt;this.p2x+=this.v2x*dt;this.p2y+=this.v2y*dt;
-    this.fx=0;this.fy=0;
+    const g=P.gravity, damp=P.damping, sk=P.springK, pk=P.pressureK;
+    // Gravity
+    for(const p of this.pts) p.vy+=g;
+    // Springs to center
+    const c=this.pts[0];
+    for(let i=1;i<this.pts.length;i++){
+      const p=this.pts[i];
+      const dx=p.x-c.x,dy=p.y-c.y;
+      const rdx=p.x-(side==='left'?this.cx+this.radius*(i===3?0.5:-1):this.cx-this.radius*(i===3?0.5:1));
+      // Simple spring back toward rest
+      const restX = i===1?this.cx : i===2?this.cx : i===3?(this.side==='left'?this.cx+this.radius*0.5:this.cx-this.radius*0.5) : (this.side==='left'?this.cx-this.radius:this.cx+this.radius);
+      const restY = i===1?this.cy-this.radius : i===2?this.cy+this.radius : this.cy;
+      const fdx=p.x-restX, fdy=p.y-restY;
+      const f=sk*Math.sqrt(fdx*fdx+fdy*fdy);
+      if(f>0.0001){
+        p.vx-=fdx*f*3; p.vy-=fdy*f*3;
+        c.vx+=fdx*f; c.vy+=fdy*f;
+      }
+    }
+    // Pressure (volume preservation)
+    const vol=this.getVol();
+    const vErr=(this.restVol-vol)/this.restVol;
+    const press=pk*vErr;
+    const sqBoost=1+this.squeeze*P.squeezeVolume;
+    for(let i=1;i<this.pts.length;i++){
+      const p=this.pts[i];
+      const dx=p.x-c.x,dy=p.y-c.y;
+      const dist=Math.sqrt(dx*dx+dy*dy);
+      if(dist<0.001)continue;
+      const f=press*sqBoost/dist*0.015;
+      p.vx+=dx*f; p.vy+=dy*f;
+    }
+    // Anchor center
+    c.vx*=0.4; c.vy*=0.4;
+    // Squeeze decay
+    this.squeeze*=P.squeezeDecay;
+    // Integrate
+    for(const p of this.pts){
+      p.vx*=damp; p.vy*=damp;
+      p.x+=p.vx; p.y+=p.vy;
+    }
+  }
+  
+  getCenter(){return {x:this.pts[0].x,y:this.pts[0].y};}
+}
+
+let softBody=null;
+let isRear=false;
+
+function initSoftBody(){
+  softBody={
+    left:new BreastSB(breasts.left.cx,breasts.left.cy,'left'),
+    right:new BreastSB(breasts.right.cx,breasts.right.cy,'right')
+  };
+}
+initSoftBody();
+
+// ── Breast collision ──
+function breastCollision(){
+  if(!softBody)return;
+  const lc=softBody.left.getCenter(), rc=softBody.right.getCenter();
+  const dx=rc.x-lc.x;
+  const minD=0.08;
+  if(dx<minD){
+    const push=(minD-dx)*0.5;
+    softBody.left.pts[0].x-=push;
+    softBody.right.pts[0].x+=push;
   }
 }
-let points=[];
-function initPoints(){points=[
-  new TissuePoint(breasts.left.cx,breasts.left.cy-V_OFF,'left'),
-  new TissuePoint(breasts.left.cx,breasts.left.cy+V_OFF,'left'),
-  new TissuePoint(breasts.right.cx,breasts.right.cy-V_OFF,'right'),
-  new TissuePoint(breasts.right.cx,breasts.right.cy+V_OFF,'right'),
-];}
-initPoints();
-let isRear=false;
+
+// ── Displacement field from soft body ──
+function getDisp(u,v){
+  if(!softBody)return {dx:0,dy:0};
+  let dx=0,dy=0;
+  for(const sb of [softBody.left,softBody.right]){
+    const c=sb.getCenter();
+    const ddx=u-c.x, ddy=v-c.y;
+    const dist=Math.sqrt(ddx*ddx+ddy*ddy);
+    if(dist>sb.radius*2.5)continue;
+    const inf=Math.exp(-dist*dist/(sb.radius*sb.radius*1.5));
+    if(inf<0.001)continue;
+    // Interpolate from mass points
+    const relX=(u-c.x)/sb.radius, relY=(v-c.y)/sb.radius;
+    // Center displacement
+    const cdx=c.x-sb.cx, cdy=c.y-sb.cy;
+    // Top/bottom contribute to Y
+    const topD=sb.pts[1].y-(sb.cy-sb.radius);
+    const botD=sb.pts[2].y-(sb.cy+sb.radius);
+    // Inner/outer contribute to X
+    const innerD=sb.pts[3].x-(sb.side==='left'?sb.cx+sb.radius*0.5:sb.cx-sb.radius*0.5);
+    const outerD=sb.pts[4].x-(sb.side==='left'?sb.cx-sb.radius:sb.cx+sb.radius);
+    const yBlend=1-Math.abs(relX)*0.5;
+    const xBlend=1-Math.abs(relY)*0.5;
+    dy+=(topD*(1-relY)*0.5+botD*(1+relY)*0.5)*inf*yBlend;
+    dx+=(innerD*(1-relX)*0.5+outerD*(1+relX)*0.5)*inf*xBlend*0.6;
+    // Center contribution
+    dx+=cdx*inf*0.3;
+    dy+=cdy*inf*0.3;
+  }
+  // Squeeze upward bias
+  const sq=(softBody.left.squeeze+softBody.right.squeeze)*0.5;
+  dy-=sq*0.025*Math.exp(-((u-0.5)**2+(v-breasts.left.cy)**2)*4);
+  return {dx,dy};
+}
+
+// ── Tap force ──
+function applyTapForce(tapX,tapY,intensity,jiggleType){
+  const baseF=intensity>0?0.001+(intensity/100)*0.004:0;
+  if(baseF<=0)return;
+  function tapSB(sb){
+    const c=sb.getCenter();
+    const ddx=tapX-c.x, ddy=tapY-c.y;
+    const dist=Math.sqrt(ddx*ddx+ddy*ddy);
+    if(dist>sb.radius*3)return;
+    const fall=Math.exp(-dist*dist/(sb.radius*sb.radius*2));
+    if(fall<0.01)return;
+    const f=baseF*fall;
+    switch(jiggleType){
+      case'bounce':
+        sb.pts[0].vy-=f*3; sb.pts[1].vy-=f*4; sb.pts[2].vy-=f*2;
+        break;
+      case'wave':
+        const wd=ddx>0?1:-1;
+        sb.pts[0].vx+=wd*f*2; sb.pts[3].vx+=wd*f*3; sb.pts[4].vx+=wd*f*3;
+        break;
+      case'squeeze':
+        sb.squeeze=Math.min(1,sb.squeeze+0.35);
+        const cf=f*P.squeezeForce*200;
+        if(sb.side==='left'){sb.pts[3].vx+=cf;sb.pts[4].vx-=cf*0.5;}
+        else{sb.pts[3].vx-=cf;sb.pts[4].vx+=cf*0.5;}
+        break;
+      case'shake':
+        for(const p of sb.pts){p.vx+=(Math.random()-0.5)*f*8;p.vy+=(Math.random()-0.5)*f*8;}
+        break;
+      case'vibrate':
+        for(const p of sb.pts){p.vx+=(Math.random()-0.5)*f*5;p.vy+=(Math.random()-0.5)*f*5;}
+        break;
+      default:
+        sb.pts[0].vy-=f*2;
+    }
+  }
+  tapSB(softBody.left); tapSB(softBody.right);
+  excitement=Math.min(100,excitement+8);
+}
+
+// ── Squeeze hold ──
+function applySqueezeHold(x,y,holdI){
+  function sqSB(sb){
+    const c=sb.getCenter();
+    const ddx=x-c.x,ddy=y-c.y;
+    const dist=Math.sqrt(ddx*ddx+ddy*ddy);
+    if(dist>sb.radius*2)return;
+    const fall=Math.exp(-dist*dist/(sb.radius*sb.radius));
+    sb.squeeze=Math.min(1,sb.squeeze+0.06*holdI*fall);
+    const f=P.squeezeForce*holdI*fall;
+    if(sb.side==='left')sb.pts[3].vx+=f;
+    else sb.pts[3].vx-=f;
+  }
+  sqSB(softBody.left); sqSB(softBody.right);
+}
+
+// ── Breathing ──
+let breathPhase=0,idleBounceOn=true;
+function applyBreathing(dt){
+  breathPhase+=P.breatheSpeed*dt;
+  const bc=Math.sin(breathPhase)*P.breatheAmp;
+  for(const sb of [softBody.left,softBody.right]){
+    sb.pts[0].y=sb.cy+bc*0.5;
+    sb.pts[1].y=sb.cy-sb.radius+bc*0.3;
+    sb.pts[2].y=sb.cy+sb.radius+bc*1.3;
+  }
+}
+
+// ── Photo switcher ──
 let photoTransitioning=false;
 function updateDots(){
   const dots=$('dots');dots.innerHTML='';
@@ -269,7 +460,9 @@ function updateDots(){
 }
 function updatePhotoUI(){
   const p=PHOTOS[currentImg];
-  const label=p.label+(isRear?' <span class="mode">RESEARCH</span>':'');
+  let label=p.label;
+  if(isRear)label+=' <span class="mode">RESEARCH</span>';
+  label+=' <span style="font-size:10px;color:rgba(255,107,107,0.7)">CREATIVE</span>';
   $('photo-name').innerHTML=label;
   $('photo-counter').textContent=(currentImg+1)+' / '+PHOTOS.length;
   updateDots();
@@ -289,7 +482,7 @@ function switchPhoto(dir){
     breasts.left.cx=p.breasts.left.cx;breasts.left.cy=p.breasts.left.cy;
     breasts.right.cx=p.breasts.right.cx;breasts.right.cy=p.breasts.right.cy;
   }
-  initPoints();
+  initSoftBody();
   const srcs=[B2,B64,B_gym,B_yellow_seat,B_red_dress,B_yellow_back,B_teal_rear,B_teal_mirror,B_teal_smile,B_green_saree];
   const src=srcs[currentImg];
   const img=new Image();
@@ -302,62 +495,23 @@ function switchPhoto(dir){
   if(navigator.vibrate)navigator.vibrate(12);
 }
 
-function applyCoupling(dt){
-  const couple=(a,b)=>{const dx=b.dX-a.dX,dy=b.dY-a.dY;const fx=P.crossK*dx*dt,fy=P.crossK*dy*dt;a.fx+=fx;a.fy+=fy;b.fx-=fx;b.fy-=fy;};
-  const breast=(a,b)=>{const dx=b.dX-a.dX,dy=b.dY-a.dY;const fx=P.breastK*dx*dt,fy=P.breastK*dy*dt;a.fx+=fx;a.fy+=fy;b.fx-=fx;b.fy-=fy;};
-  couple(points[0],points[1]);couple(points[2],points[3]);
-  breast(points[0],points[2]);breast(points[1],points[3]);
-}
-let breathPhase=0, idleBounceOn=true;
-function applyBreathing(dt){
-  if(!idleBounceOn)return;
-  // Realistic breathing: ~14 breaths/min → 0.233 Hz → slow gentle rise & fall
-  // No bounce, no oscillation — just smooth inhale/exhale
-  breathPhase+=dt*0.233*2*Math.PI; // 0.233 Hz
-  // Chest rises on inhale (negative Y in UV = up), falls on exhale
-  // ~1% of image at peak — visible but subtle like real breathing
-  const inhale = Math.sin(breathPhase); // +1 = full inhale, -1 = full exhale
-  // Lower chest moves more than upper (diaphragmatic breathing)
-  const riseUpper = -0.25 * inhale;
-  const riseLower = -0.35 * inhale;
-  const expand = 0.10 * inhale;
-  // Both sides sync — left/right move together
-  points[0].fx += -expand; points[0].fy += riseUpper; // LU
-  points[1].fx += -expand; points[1].fy += riseLower; // LL (more movement)
-  points[2].fx +=  expand; points[2].fy += riseUpper; // RU
-  points[3].fx +=  expand; points[3].fy += riseLower; // RL (more movement)
-}
-
+// ── Mesh warp ──
 function warpMesh(){
-  let td=0;for(const p of points)td+=Math.abs(p.dX)+Math.abs(p.dY);
-  if(td<0.0005){pos.set(baseUV);gl.bindBuffer(gl.ARRAY_BUFFER,posBuf);gl.bufferData(gl.ARRAY_BUFFER,pos,gl.DYNAMIC_DRAW);return;}
-  const WR2=9*0.08*0.08,F=W.falloffSq,S=W.strength;
-  for(let j=0;j<GH;j++)for(let i=0;i<GW;i++){
-    const k=j*GW+i,u=baseUV[k*2],v=baseUV[k*2+1];let dx=0,dy=0;
-    for(const p of points){const ddx=u-p.restX,ddy=v-p.restY,dSq=ddx*ddx+ddy*ddy;
-      if(dSq<WR2){const w=Math.exp(-dSq/F);dx+=p.dX*w*S;dy+=p.dY*w*S;}}
-    pos[k*2]=u+dx<0?0:u+dx>1?1:u+dx;pos[k*2+1]=v+dy<0?0:v+dy>1?1:v+dy;
-  }
-  gl.bindBuffer(gl.ARRAY_BUFFER,posBuf);gl.bufferData(gl.ARRAY_BUFFER,pos,gl.DYNAMIC_DRAW);
-}
-
-function applyTapForce(tapX,tapY,intensity,jiggleType){
-  const baseForce=intensity>0?0.08+(intensity/100)*0.42:0;if(baseForce<=0)return;
-  const TAP_SIGMA=0.14,TAP_SIGMA_SQ=2*TAP_SIGMA*TAP_SIGMA;
-  for(const p of points){
-    const ddx=p.restX-tapX,ddy=p.restY-tapY,distSq=ddx*ddx+ddy*ddy,dist=Math.sqrt(distSq);
-    const falloff=Math.exp(-distSq/TAP_SIGMA_SQ);if(falloff<0.01)continue;
-    let fx=0,fy=0;
-    switch(jiggleType){
-      case'bounce':if(dist<0.01){fy=baseForce*falloff;}else{const nx=ddx/dist,ny=ddy/dist;fx=nx*baseForce*falloff*0.3;fy=ny*baseForce*falloff;}break;
-      case'wave':fx=baseForce*falloff*0.7;fy=-baseForce*falloff*0.2;break;
-      case'vibrate':fx=(Math.random()-0.5)*baseForce*falloff*1.5;fy=(Math.random()-0.5)*baseForce*falloff*1.5;break;
-      case'ripple':if(dist<0.01){fy=-baseForce*falloff*0.5;}else{const nx=ddx/dist,ny=ddy/dist;fx=-nx*baseForce*falloff*0.8;fy=-ny*baseForce*falloff*0.8;}break;
-      case'shake':fx=(Math.random()-0.5)*baseForce*falloff*2.0;fy=(Math.random()-0.5)*baseForce*falloff*2.0;break;
-      default:fy=-baseForce*falloff;
+  if(!imageLoaded)return;
+  const disp=new Float32Array(NV*2);
+  for(let row=0;row<=GH;row++){
+    for(let col=0;col<=GW;col++){
+      const i=(row*(GW+1)+col)*2;
+      const u=col/GW, v=row/GH;
+      const d=getDisp(u,v);
+      disp[i]=d.dx; disp[i+1]=d.dy;
     }
-    p.applyImpulse(fx,fy);
   }
+  // Apply displacement to pos buffer
+  const posData=new Float32Array(NV*2);
+  for(let i=0;i<NV*2;i++) posData[i]=pos[i]+disp[i];
+  gl.bindBuffer(gl.ARRAY_BUFFER,posBuf);
+  gl.bufferSubData(gl.ARRAY_BUFFER,0,posData);
 }
 
 // ═══════════════════════════════════════════════════════
@@ -373,7 +527,7 @@ function doTap(x,y){
   if(placing){
     if(placeStep===0){tmpL={x,y};placeStep=1;$('place-toast').textContent='one more spot...';$('place-toast').classList.add('visible');}
     else{tmpR={x,y};breasts.left.cx=tmpL.x;breasts.left.cy=tmpL.y;breasts.right.cx=tmpR.x;breasts.right.cy=tmpR.y;
-      initPoints();placing=false;placeStep=0;$('place-toast').classList.remove('visible');}
+      initSoftBody();placing=false;placeStep=0;$('place-toast').classList.remove('visible');}
     return;
   }
   applyTapForce(x,y,intensity,currentJiggleType);
@@ -382,17 +536,32 @@ function doTap(x,y){
   if(navigator.vibrate)navigator.vibrate(8);
 }
 
+let squeezeTimer=null,isSqueezing=false;
 canvas.addEventListener('pointerdown',e=>{e.preventDefault();canvas.setPointerCapture(e.pointerId);
   pdX=e.clientX;pdY=e.clientY;pMoved=false;
-  lpTimer=setTimeout(()=>{lpTimer=null;if(!placing){placing=true;placeStep=0;$('place-toast').textContent='tap first spot';$('place-toast').classList.add('visible');}},600);
+  if(currentJiggleType==='squeeze'){
+    squeezeTimer=setTimeout(()=>{squeezeTimer=null;isSqueezing=true;
+      const{x,y}=getUV(e);applySqueezeHold(x,y,0.8);
+      $('place-toast').textContent='squeeze...';$('place-toast').classList.add('visible');},200);
+  }else{
+    lpTimer=setTimeout(()=>{lpTimer=null;if(!placing){placing=true;placeStep=0;$('place-toast').textContent='tap first spot';$('place-toast').classList.add('visible');}},600);
+  }
 },{passive:false});
-canvas.addEventListener('pointermove',e=>{if(pdX===0&&pdY===0)return;if(Math.hypot(e.clientX-pdX,e.clientY-pdY)>15)pMoved=true;if(pMoved&&lpTimer){clearTimeout(lpTimer);lpTimer=null;}});
-canvas.addEventListener('pointerup',e=>{e.preventDefault();if(lpTimer){clearTimeout(lpTimer);lpTimer=null;}if(pMoved)return;const{x,y}=getUV(e);doTap(x,y);});
+canvas.addEventListener('pointermove',e=>{if(pdX===0&&pdY===0)return;if(Math.hypot(e.clientX-pdX,e.clientY-pdY)>15)pMoved=true;
+  if(pMoved&&lpTimer){clearTimeout(lpTimer);lpTimer=null;}
+  if(pMoved&&squeezeTimer){clearTimeout(squeezeTimer);squeezeTimer=null;}
+  if(isSqueezing&&!pMoved){const{x,y}=getUV(e);applySqueezeHold(x,y,0.8);}
+});
+canvas.addEventListener('pointerup',e=>{e.preventDefault();
+  if(squeezeTimer){clearTimeout(squeezeTimer);squeezeTimer=null;const{x,y}=getUV(e);doTap(x,y);}
+  if(isSqueezing){isSqueezing=false;$('place-toast').classList.remove('visible');}
+  if(lpTimer){clearTimeout(lpTimer);lpTimer=null;}if(pMoved)return;
+  const{x,y}=getUV(e);doTap(x,y);});
 
 // ── Buttons ──
 $('btn-bounce').onclick=()=>{idleBounceOn=!idleBounceOn;$('btn-bounce').classList.toggle('active',idleBounceOn);
   if(navigator.vibrate)navigator.vibrate(8);
-  if(!idleBounceOn){for(const p of points){p.fx=0;p.fy=0;}}};
+  if(!idleBounceOn){if(softBody)for(const sb of [softBody.left,softBody.right])for(const p of sb.pts){p.vx=0;p.vy=0;}}};
 $('btn-photo').onclick=()=>switchPhoto(1);
 
 const themes=['🌸','🩵','🍷'];let themeIdx=0;
@@ -428,7 +597,7 @@ canvas.addEventListener('touchend',e=>{
 function loop(ts){
   requestAnimationFrame(loop);if(!lastFrame)lastFrame=ts;let dt=(ts-lastFrame)/1000;lastFrame=ts;
   if(dt>0.1)dt=0.1;if(!imageLoaded)return;simTime+=dt;accumulator+=dt;
-  while(accumulator>=P.dt){applyCoupling(P.dt);applyBreathing(P.dt);for(const p of points)p.update(P.dt);accumulator-=P.dt;}
+  while(accumulator>=P.dt){applyBreathing(P.dt);if(softBody){softBody.left.update(P.dt);softBody.right.update(P.dt);breastCollision();}accumulator-=P.dt;}
   warpMesh();
   gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);
   gl.bindBuffer(gl.ARRAY_BUFFER,posBuf);gl.vertexAttribPointer(aPos,2,gl.FLOAT,false,0,0);
@@ -439,6 +608,29 @@ function loop(ts){
   excitement=Math.max(0,excitement-dt*3);
 }
 resize();requestAnimationFrame(loop);
+
+// ── Pinch-to-squeeze ──
+let pinchDist=0,pinchActive=false;
+canvas.addEventListener('touchstart',e=>{
+  if(e.touches.length===2){pinchActive=true;
+    const dx=e.touches[0].clientX-e.touches[1].clientX;
+    const dy=e.touches[0].clientY-e.touches[1].clientY;
+    pinchDist=Math.sqrt(dx*dx+dy*dy);
+  }
+},{passive:true});
+canvas.addEventListener('touchmove',e=>{
+  if(!pinchActive||e.touches.length!==2)return;
+  const dx=e.touches[0].clientX-e.touches[1].clientX;
+  const dy=e.touches[0].clientY-e.touches[1].clientY;
+  const newDist=Math.sqrt(dx*dx+dy*dy);
+  const midX=(e.touches[0].clientX+e.touches[1].clientX)/2;
+  const midY=(e.touches[0].clientY+e.touches[1].clientY)/2;
+  const r=canvas.getBoundingClientRect();
+  const mx=(midX-r.left)/r.width,my=(midY-r.top)/r.height;
+  if(newDist<pinchDist){applySqueezeHold(mx,my,(pinchDist-newDist)/pinchDist*2);}
+  pinchDist=newDist;
+},{passive:true});
+canvas.addEventListener('touchend',e=>{if(e.touches.length<2){pinchActive=false;pinchDist=0;}},{passive:true});
 </script>
 </body>
 </html>
